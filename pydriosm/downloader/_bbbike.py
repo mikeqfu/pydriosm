@@ -125,8 +125,14 @@ class BBBikeDownloader(BaseDownloader):
         data_name = f'{cls.NAME} cities'
 
         cities = cls.get_prepacked_data(
-            fetch_bbbike_cities, url=cls.URL, data_name=data_name, update=update,
-            confirmation_required=confirmation_required, verbose=verbose, raise_error=raise_error)
+            func=fetch_bbbike_cities,
+            url=cls.URL,
+            data_name=data_name,
+            update=update,
+            confirmation_required=confirmation_required,
+            verbose=verbose,
+            raise_error=raise_error
+        )
 
         return cities
 
@@ -365,7 +371,7 @@ class BBBikeDownloader(BaseDownloader):
         data_name = f'a download catalogue for "{subregion_name_}"'
 
         sub_catalogue = self.get_prepacked_data(
-            meth=fetch_bbbike_sub_catalogue, subregion_name=subregion_name_, url=self.URL,
+            func=fetch_bbbike_sub_catalogue, subregion_name=subregion_name_, url=self.URL,
             raise_error=raise_error,
             data_name=data_name, update=update, confirmation_required=confirmation_required,
             dump_backup=False, verbose=verbose)

@@ -1,5 +1,5 @@
 """
-Provides a base class for OSM data downloaders.
+Base class for OSM data downloaders.
 """
 
 import contextlib
@@ -28,7 +28,7 @@ class BaseDownloader:
     """
     Base class for OpenStreetMap data downloaders.
 
-    Provides core directory resolution, file format definitions, and user interaction
+    This class provides core directory resolution, file format definitions and user interaction
     prompt formatting across downloader implementations.
     """
 
@@ -65,7 +65,7 @@ class BaseDownloader:
         """
         Initialize a new base downloader instance.
 
-        Sets up the default target directory for data downloads and initializes an empty
+        The method sets up the default target directory for data downloads and initializes an empty
         tracked list of downloaded file paths.
 
         :param download_dir: Name or path of the directory for saving downloaded data files.
@@ -109,8 +109,8 @@ class BaseDownloader:
         """
         Construct a path to the download directory or its subdirectories.
 
-        Resolves directory and file paths within the designated download folder, creating
-        directories on disk when requested.
+        The method resolves directory and file paths within the designated download folder,
+        creating directories on disk when requested.
 
         :param sub_dir: Subdirectory names or a filename relative to the download directory.
         :type sub_dir: str | pathlib.Path | os.PathLike
@@ -280,7 +280,7 @@ class BaseDownloader:
         return None
 
     @classmethod
-    def get_prepacked_data(cls, meth, data_name='<data_name>', file_stem=None, ext=".pkl.xz",
+    def get_prepacked_data(cls, func, data_name='<data_name>', file_stem=None, ext=".pkl.xz",
                            update=False, confirmation_required=True, dump_backup=True,
                            verbose=False, confirmation_prompt_note="", action_prompt_note="",
                            action_prompt_end=" ... ", ending_message="Done.", raise_error=False,
@@ -289,8 +289,8 @@ class BaseDownloader:
         """
         Get auxiliary data (that is to be prepacked in the package).
 
-        :param meth: name of a class method for getting (auxiliary) prepacked data
-        :type meth: typing.Callable
+        :param func: name of a function or a class method for getting (auxiliary) prepacked data
+        :type func: typing.Callable
         :param data_name: name of the prepacked data, defaults to ``'<data_name>'``
         :type data_name: str
         :param file_stem: The filename (without file extension) that overrides ``data_name``
@@ -360,10 +360,10 @@ class BaseDownloader:
                     # Build kwargs dynamically based on method signature
                     # for param in set(inspect.signature(cls.get_prepacked_data).parameters):
                     for param in {'verbose', 'raise_error'}:
-                        if param in inspect.signature(meth).parameters:
+                        if param in inspect.signature(func).parameters:
                             kwargs.update({param: locals()[param]})
 
-                    data = meth(**kwargs)
+                    data = func(**kwargs)
 
                     if verbose:
                         indent_ = re.match(r'^ *', ending_message)
@@ -1148,14 +1148,28 @@ class BaseDownloader:
         Register downloaded file path and update target directory configuration.
 
         :param target_path: Destination file path of completed download.
-        :type target_path: pathlib.Path
+        :type target_path: pathlib.Path | str
         :param verify_download_dir: Whether to update class directory reference. Defaults to ``True``.
         :type verify_download_dir: bool
 
         **Examples**::
 
-            >>> self._record_download_state(Path('data/file.pbf'))
+            >>> from pydriosm.downloader import BaseDownloader
+            >>> from pathlib import Path
+            >>> from pyhelpers.dirs import normalize_path
+
+            >>> bdl = BaseDownloader()
+
+            >>> bdl._record_download_state(Path('tests/osm_data/rutland-latest.osm.pbf'))
+
+            >>> normalize_path(bdl.data_paths[-1])
+            'tests/osm_data/rutland-latest.osm.pbf'
+
+            >>> normalize_path(bdl.download_dir.relative_to(Path.cwd()))
+            'tests/osm_data'
         """
+
+        target_path = Path(target_path)
 
         if target_path not in self.data_paths:
             self.data_paths.append(target_path)
@@ -1210,22 +1224,24 @@ class BaseDownloader:
         **Examples**::
 
             >>> from pydriosm.downloader import BaseDownloader
-            >>> from pyhelpers.dirs import cd, delete_dir
-            >>> from pyhelpers.dirs import get_relative_path
+            >>> from pyhelpers.dirs import cd, delete_dir, get_relative_path
 
             >>> bdl = BaseDownloader()
 
             >>> download_dir = "tests/osm_data"
             >>> filename = "rutland-latest.osm.pbf"
             >>> file_path = cd(download_dir, filename)
-            >>> url = f'https://download.geofabrik.de/europe/united-kingdom/england/{filename}'
+            >>> url = (
+            ...     f'https://download.geofabrik.de/europe/united-kingdom/england/rutland/'
+            ...     f'{filename}'
+            ... )
 
             >>> file_path.exists()
             False
 
             >>> # Download the PBF data of Rutland
-            >>> bdl.download_data(url, file_path, verbose=True)
-            Downloading "rutland-latest.osm.pbf" 100%|██████████| 1.93M/1.93M | 5.84MB/s ...
+            >>> bdl._download_data(url, file_path, verbose=True)
+            Downloading "rutland-latest.osm.pbf" 100%|██████████| 1.96M/1.96M | 1.39MB/s ...
               Saving "rutland-latest.osm.pbf" to "tests/osm_data/" ... Done.
 
             >>> file_path.is_file()
@@ -1234,8 +1250,8 @@ class BaseDownloader:
             'rutland-latest.osm.pbf'
 
             >>> # Download the data again
-            >>> bdl.download_data(url, file_path, verbose=True)
-            Downloading "rutland-latest.osm.pbf" 100%|██████████| 1.93M/1.93M | 5.70MB/s ...
+            >>> bdl._download_data(url, file_path, verbose=True)
+            Downloading "rutland-latest.osm.pbf" 100%|██████████| 1.96M/1.96M | 1.25MB/s ...
               Updating "rutland-latest.osm.pbf" in "tests/osm_data/" ... Done.
 
             >>> file_path.is_file()
@@ -1253,7 +1269,7 @@ class BaseDownloader:
             Deleting "tests/osm_data/" ... Done.
         """
 
-        if url is None or file_path is None:
+        if not url or not file_path:
             return None
 
         target_path = Path(file_path)
@@ -1309,13 +1325,13 @@ class BaseDownloader:
         """
         Download a file if it does not exist locally or if an update is requested.
 
-        This method explicitly invokes ``BaseDownloader.download_data`` to avoid
+        The method explicitly invokes ``BaseDownloader.download_data`` to avoid
         unintended dynamic dispatch to subclass overrides.
 
         :param url: Web address of the remote dataset.
         :type url: str | None
         :param file_path: Local target storage path.
-        :type file_path: pathlib.Path
+        :type file_path: str | pathlib.Path
         :param update: Whether to re-download existing files. Defaults to ``False``.
         :type update: bool
         :param interval: Pause duration in seconds after download. Defaults to ``None``.
@@ -1326,22 +1342,20 @@ class BaseDownloader:
         :type kwargs: dict[str, Any]
         :return: Destination path if the file exists on disk; otherwise ``None``.
         :rtype: pathlib.Path | None
-
-        **Examples**::
-
-            >>> path = self._fetch_file_if_needed('https://example.com/data.pbf', Path('data.pbf'))
         """
 
         if not url:
             return None
 
-        file_path.parent.mkdir(parents=True, exist_ok=True)
+        target_path = Path(file_path)
 
-        if not file_path.is_file() or update:
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+
+        if not target_path.is_file() or update:
             BaseDownloader._download_data(
                 self,
                 url=url,
-                file_path=file_path,
+                file_path=target_path,
                 verbose=verbose,
                 verify_download_dir=False,
                 **kwargs,
@@ -1350,7 +1364,7 @@ class BaseDownloader:
         if isinstance(interval, (int, float)) and interval > 0:
             time.sleep(interval)
 
-        return file_path if file_path.is_file() else None
+        return target_path if target_path.is_file() else None
 
     def _run_download_workflow(self, subregion_names, osm_file_formats, download_dir, update,
                                confirmation_required, interval, verify_download_dir, verbose,

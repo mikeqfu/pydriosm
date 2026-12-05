@@ -373,7 +373,7 @@ class GeofabrikDownloader(BaseDownloader):
         data_name = f'{self.NAME} continent tables'
 
         continents_subregion_tables = self.get_prepacked_data(
-            meth=fetch_geofabrik_continent_tables, data_name=data_name, update=update,
+            func=fetch_geofabrik_continent_tables, data_name=data_name, update=update,
             confirmation_required=confirmation_required, verbose=verbose, raise_error=raise_error,
             **kwargs)
 
