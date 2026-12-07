@@ -59,7 +59,14 @@ class TestGeofabrikDownloader:
         out, _ = capfd.readouterr()
         assert f"Collecting the raw directory index on '{uk_url}' ... Done." in out
         assert isinstance(raw_index, pd.DataFrame)
-        assert set(raw_index.columns) == {'file', 'date', 'size', 'metric_file_size', 'url'}
+        assert set(raw_index.columns) == {
+            'filename',
+            'url',
+            'last_modified',
+            'last_modified_iso',
+            'last_modified_relative',
+            'filesize',
+        }
 
     @pytest.mark.parametrize('update', [True, False])
     def test_get_download_index(self, gfd, update, monkeypatch, capfd):
