@@ -260,41 +260,39 @@ class GeofabrikDownloader(BaseDownloader):
         **Examples**::
 
             >>> from pydriosm.downloader import GeofabrikDownloader
+
             >>> gfd = GeofabrikDownloader()
 
             >>> # Download information on the homepage
             >>> subregion_table = gfd.get_subregion_table(url=gfd.URL)
             >>> subregion_table
-                           subregion  ... .osm.bz2
-            0                 Africa  ...     None
-            1             Antarctica  ...     None
-            2                   Asia  ...     None
-            3  Australia and Oceania  ...     None
-            4        Central America  ...     None
-            5                 Europe  ...     None
-            6          North America  ...     None
-            7          South America  ...     None
-            [8 rows x 7 columns]
+                           subregion  ...                                          .gpkg.zip
+            0                 Africa  ...                                                NaN
+            1             Antarctica  ...  https://download.geofabrik.de/antarctica/antar...
+            2                   Asia  ...                                                NaN
+            3  Australia and Oceania  ...                                                NaN
+            4        Central America  ...                                                NaN
+            5                 Europe  ...                                                NaN
+            6          North America  ...                                                NaN
+            7          South America  ...                                                NaN
+
+            [8 rows x 5 columns]
+
             >>> subregion_table.columns.to_list()
-            ['subregion',
-             'subregion-url',
-             '.osm.pbf',
-             '.osm.pbf-size',
-             '.gpkg.zip',
-             '.shp.zip',
-             '.osm.bz2']
+            ['subregion', 'subregion-url', '.osm.pbf', '.osm.pbf-size', '.gpkg.zip']
 
             >>> # Download information about 'Great Britain'
             >>> url = 'https://download.geofabrik.de/europe/united-kingdom.html'
             >>> subregion_table = gfd.get_subregion_table(url)
             >>> subregion_table
-                      subregion  ... .osm.bz2
-            0           Bermuda  ...     None
-            1           England  ...     None
-            2  Falkland Islands  ...     None
-            3          Scotland  ...     None
-            4             Wales  ...     None
-            [5 rows x 7 columns]
+                      subregion  ...                                          .gpkg.zip
+            0           Bermuda  ...  https://download.geofabrik.de/europe/united-ki...
+            1           England  ...  https://download.geofabrik.de/europe/united-ki...
+            2  Falkland Islands  ...  https://download.geofabrik.de/europe/united-ki...
+            3          Scotland  ...  https://download.geofabrik.de/europe/united-ki...
+            4             Wales  ...  https://download.geofabrik.de/europe/united-ki...
+
+            [5 rows x 5 columns]
 
             >>> # Download information about 'Antarctica'
             >>> url = 'https://download.geofabrik.de/antarctica.html'
@@ -303,6 +301,7 @@ class GeofabrikDownloader(BaseDownloader):
               No data is available for 'Antarctica'.
             >>> subregion_table is None
             True
+
             >>> # To get more information about the above failure, set `verbose=2`
             >>> subregion_table = gfd.get_subregion_table(url, verbose=2)
             Compiling a subregion list of "Antarctica" ... Failed.
@@ -314,8 +313,8 @@ class GeofabrikDownloader(BaseDownloader):
 
         region_name = url.split('/')[-1].split('.')[0].replace('-', ' ').title()
         if verbose:
-            print('Compiling a subregion list{}'.format(
-                f' of "{region_name}"' if region_name else ''), end=" ... ")
+            region_label = f' of "{region_name}"' if region_name else ''
+            print(f'Compiling a subregion list{region_label}', end=" ... ")
 
         try:
             subregion_table: pd.DataFrame = fetch_geofabrik_subregion_table(url, return_soup=False)
@@ -331,7 +330,8 @@ class GeofabrikDownloader(BaseDownloader):
                 print(err_msg)
             elif int(verbose) == 2:
                 _print_failure_message(
-                    e, prefix=f"{err_msg}\n  Errors:", verbose=True, raise_error=raise_error)
+                    e, f"{err_msg}\n  Errors:", verbose=True, raise_error=raise_error
+                )
 
     def get_continent_tables(self, update=False, confirmation_required=True, verbose=False,
                              raise_error=False, **kwargs):
