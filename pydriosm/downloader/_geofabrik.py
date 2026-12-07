@@ -187,33 +187,46 @@ class GeofabrikDownloader(BaseDownloader):
         **Examples**::
 
             >>> from pydriosm.downloader import GeofabrikDownloader
+
             >>> gfd = GeofabrikDownloader()
+
             >>> download_index = gfd.get_download_index()
+
             >>> type(download_index)
             pandas.DataFrame
+
             >>> download_index.shape
-            (544, 12)
+            (544, 18)
+
             >>> download_index.head()
-                        id  ...                                            updates
-            0          act  ...  https://download.geofabrik.de/australia-oceani...
-            1  afghanistan  ...  https://download.geofabrik.de/asia/afghanistan...
-            2       africa  ...       https://download.geofabrik.de/africa-updates
-            3      albania  ...  https://download.geofabrik.de/europe/albania-u...
-            4      alberta  ...  https://download.geofabrik.de/north-america/ca...
-            [5 rows x 12 columns]
+                        id  ...                                            history
+            0          act  ...  https://osm-internal.download.geofabrik.de/aus...
+            1  afghanistan  ...  https://osm-internal.download.geofabrik.de/asi...
+            2       africa  ...  https://osm-internal.download.geofabrik.de/afr...
+            3      albania  ...  https://osm-internal.download.geofabrik.de/eur...
+            4      alberta  ...  https://osm-internal.download.geofabrik.de/nor...
+
+            [5 rows x 18 columns]
+
             >>> download_index.columns.to_list()
             ['id',
-             'parent',
              'name',
+             'parent',
              'iso3166-1:alpha2',
+             'special_regions',
              'iso3166-2',
+             'comment',
+             'path-slug',
              'geometry',
+             'poly',
+             'geojson',
              '.osm.pbf',
+             'updates',
+             'gpkg',
              '.shp.zip',
-             'pbf-internal',
-             'history',
              'taginfo',
-             'updates']
+             'pbf-internal',
+             'history']
         """
 
         data_name = f'{self.NAME} index of subregions'

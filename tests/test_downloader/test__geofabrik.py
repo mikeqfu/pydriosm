@@ -76,11 +76,16 @@ class TestGeofabrikDownloader:
         if update:
             assert "Retrieving/compiling the data" in out and "Done." in out
         assert isinstance(download_index, pd.DataFrame)
-        col_names = {
+
+        expected_col_names = {
             'id', 'parent', 'iso3166-1:alpha2', 'name', 'iso3166-2',
-            'geometry', '.osm.pbf', '.shp.zip', 'pbf-internal', 'history', 'taginfo', 'updates'
+            'geometry', '.osm.pbf', '.shp.zip', 'pbf-internal', 'history',
+            'taginfo', 'updates',
         }
-        assert all(x in col_names for x in download_index.columns)
+        missing_col_names = expected_col_names - set(download_index.columns)
+        assert not missing_col_names, (
+            f"Missing expected columns in download index: {sorted(missing_col_names)}"
+        )
 
         monkeypatch.setattr('builtins.input', lambda _: "No")
         download_index = gfd.get_download_index(update=True, verbose=True)
