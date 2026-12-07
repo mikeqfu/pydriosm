@@ -14,13 +14,52 @@ import numpy as np
 import pandas as pd
 import requests
 import shapely.geometry
-from pyhelpers.ops import fake_requests_headers, parse_size, update_dict
+from pyhelpers.ops import fake_requests_headers, standardize_column_names, update_dict
 from pyrcs.parser import parse_tr
 
 from pydriosm.utils import first_unique
 
 
 # == Geofabrik =====================================================================================
+
+def _parse_geofabrik_raw_directory_index_cell(td, base_url):
+    """
+    Classify a `<td>` by its content, not its position.
+
+    :param td: A table-cell element from the raw-directory-index table.
+    :type td: bs4.element.Tag
+    :param base_url: URL of the page the cell was parsed from, used to resolve relative links.
+    :type base_url: str
+    :return: Mapping of one or more output column names to values.
+        Returns an empty dict if the cell cannot be classified.
+    :rtype: dict
+    """
+
+    a_tag = td.find('a')
+    if a_tag is not None:
+        href = a_tag.get('href')
+        text = a_tag.get_text(strip=True)
+        if not text:
+            return {}
+        return {
+            'filename': text,
+            'url': urllib.parse.urljoin(base_url, href) if href else None,
+        }
+
+    time_tag = td.find('time')
+    if time_tag is not None:
+        return {
+            'last_modified': time_tag.get('title'),
+            'last_modified_iso': time_tag.get('datetime'),
+            'last_modified_relative': time_tag.get_text(strip=True),
+        }
+
+    text = td.get_text(strip=True)
+    if text and re.compile(r'\s*[\d.]+\s*[KMGT]?B\s*', re.IGNORECASE).fullmatch(text):
+        return {'filesize': text}
+
+    return {}
+
 
 def get_geofabrik_raw_directory_index(url):
     # noinspection PyShadowingNames,PyUnresolvedReferences
@@ -40,14 +79,19 @@ def get_geofabrik_raw_directory_index(url):
         >>> raw_directory_index = get_geofabrik_raw_directory_index(url)
         Traceback (most recent call last):
             ... ...
-        ValueError: No 'details' div found on the page.
+        ValueError: No 'details' tag (e.g. <div>) found on the page.
 
         >>> url = 'https://download.geofabrik.de/europe/great-britain.html'
         >>> raw_directory_index = get_geofabrik_raw_directory_index(url)
         >>> type(raw_directory_index)
         pandas.DataFrame
         >>> raw_directory_index.columns.tolist()
-        ['file', 'date', 'size', 'metric_file_size', 'url']
+        ['filename',
+         'url',
+         'last_modified',
+         'last_modified_iso',
+         'last_modified_relative',
+         'filesize']
     """
 
     with requests.get(url=url, headers=fake_requests_headers()) as response:
@@ -57,30 +101,53 @@ def get_geofabrik_raw_directory_index(url):
     # Extract table data
     cold_soup = soup.find('div', attrs={'id': 'details'})
     if not cold_soup:
-        raise ValueError("No 'details' div found on the page.")
+        raise ValueError("No 'details' tag (e.g. <div>) found on the page.")
 
     # Extract headers and rows
-    ths, tds = [], []
+    tds = []
     for tr in cold_soup.find_all('tr'):
-        if len(tr.find_all('th')) > 0:
-            ths = [th.get_text(strip=True) for th in tr.find_all('th')]
-        else:
-            tds.append([td.get_text(strip=True) for td in tr.find_all('td')])
+        if tr.find_all('th'):
+            # Header row: not used to build the frame (see note below)
+            continue
 
-    if not ths or not tds:
+        row = {}
+        for td in tr.find_all('td'):
+            cell = _parse_geofabrik_raw_directory_index_cell(td, base_url=url)
+            for key in cell:
+                if key in row:
+                    raise ValueError(
+                        f"Duplicate column '{key}' encountered while parsing a row from '{url}'."
+                    )
+            row.update(cell)
+
+        if row:
+            tds.append(row)
+
+    if not tds:
         raise ValueError("No raw directory index is available on the web page.")
 
     # Create DataFrame
-    data = pd.DataFrame(data=tds, columns=ths)
+    data = pd.DataFrame(tds)
+    data = standardize_column_names(data)
 
-    # Process DataFrame columns
-    data['date'] = pd.to_datetime(data['date'])
-    data['size'] = data['size'].astype('int64')
+    # Fail loudly if the page structure has changed in a way the parser cannot handle
+    column_names = [
+        'filename',
+        'url',
+        'last_modified',
+        'last_modified_iso',
+        'last_modified_relative',
+        'filesize',
+    ]
+    missing = set(column_names) - set(data.columns)
+    if missing:
+        raise ValueError(f"Parsed table is missing expected columns: {missing}")
 
-    data['metric_file_size'] = data['size'].map(
-        lambda x: parse_size(x, binary=False, precision=0 if (x <= 1000) else 1))
+    # Parse the ISO timestamp; leave the human-readable forms as strings
+    data['last_modified_iso'] = pd.to_datetime(data['last_modified_iso'], utc=True, errors='coerce')
 
-    data['url'] = data['file'].map(lambda x: urllib.parse.urljoin(url, x))
+    # Reorder for a stable, predictable column order
+    data = data[column_names]
 
     return data
 
