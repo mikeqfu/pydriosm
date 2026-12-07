@@ -192,17 +192,24 @@ def fetch_geofabrik_download_index():
     **Examples**::
 
         >>> from pydriosm.downloader.web_parser import fetch_geofabrik_download_index
+
         >>> geofabrik_download_index = fetch_geofabrik_download_index()
+
         >>> type(geofabrik_download_index)
-        pandas.core.frame.DataFrame
+        pandas.DataFrame
+
+        >>> geofabrik_download_index.shape
+        (554, 18)
+
         >>> geofabrik_download_index.head()
-                    id  ...                                            updates
-        0  afghanistan  ...  https://download.geofabrik.de/asia/afghanistan...
-        1       africa  ...       https://download.geofabrik.de/africa-updates
-        2      albania  ...  https://download.geofabrik.de/europe/albania-u...
-        3      alberta  ...  https://download.geofabrik.de/north-america/ca...
-        4      algeria  ...  https://download.geofabrik.de/africa/algeria-u...
-        [5 rows x 13 columns]
+                    id  ...                                            history
+        0          act  ...  https://osm-internal.download.geofabrik.de/aus...
+        1  afghanistan  ...  https://osm-internal.download.geofabrik.de/asi...
+        2       africa  ...  https://osm-internal.download.geofabrik.de/afr...
+        3      albania  ...  https://osm-internal.download.geofabrik.de/eur...
+        4      alberta  ...  https://osm-internal.download.geofabrik.de/nor...
+
+        [5 rows x 18 columns]
 
     .. seealso::
 
