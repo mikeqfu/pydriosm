@@ -123,17 +123,27 @@ class GeofabrikDownloader(BaseDownloader):
         **Examples**::
 
             >>> from pydriosm.downloader import GeofabrikDownloader
+
             >>> gfd = GeofabrikDownloader()
+
             >>> raw_directory_index = gfd.get_raw_directory_index(gfd.URL, verbose=True)
             Collecting the raw directory index on 'https://download.geofabrik.de/' ... Failed. ...
+
             >>> raw_directory_index is None
             True
+
             >>> url = 'https://download.geofabrik.de/europe/great-britain.html'
             >>> raw_directory_index = gfd.get_raw_directory_index(url)
             >>> type(raw_directory_index)
             pandas.DataFrame
+
             >>> raw_directory_index.columns.tolist()
-            ['file', 'date', 'size', 'metric_file_size', 'url']
+            ['filename',
+             'url',
+             'last_modified',
+             'last_modified_iso',
+             'last_modified_relative',
+             'filesize']
         """
 
         if verbose:
