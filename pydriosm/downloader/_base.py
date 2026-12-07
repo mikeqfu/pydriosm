@@ -1378,7 +1378,7 @@ class BaseDownloader:
         :param osm_file_formats: File format or extension of OSM data.
         :type osm_file_formats: str | list[str] | None
         :param download_dir: Save directory path. Defaults to ``None``.
-        :type download_dir: str | None
+        :type download_dir: str | pathlib.Path | os.PathLike | None
         :param update: Whether to overwrite existing files. Defaults to ``False``.
         :type update: bool
         :param confirmation_required: Prompt before downloading. Defaults to ``True``.
