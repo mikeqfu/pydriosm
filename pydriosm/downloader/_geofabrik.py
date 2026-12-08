@@ -510,29 +510,27 @@ class GeofabrikDownloader(BaseDownloader):
             >>> gfd = GeofabrikDownloader()
 
             >>> # A download catalogue for all subregions
-            >>> dwnld_catalogue = gfd.get_catalogue()
-            >>> type(dwnld_catalogue)
+            >>> download_catalogue = gfd.get_catalogue()
+            >>> # Fetch the latest download catalogue:
+            >>> # download_catalogue = gfd.get_catalogue(update=True, verbose=True)
+
+            >>> type(download_catalogue)
             pandas.DataFrame
-            >>> dwnld_catalogue.shape
-            (543, 7)
+            >>> download_catalogue.shape
+            (554, 5)
 
-            >>> dwnld_catalogue.head()
-                           subregion  ... .osm.bz2
-            0                 Africa  ...     None
-            1             Antarctica  ...     None
-            2                   Asia  ...     None
-            3  Australia and Oceania  ...     None
-            4        Central America  ...     None
-            [5 rows x 7 columns]
+            >>> download_catalogue.head()
+                           subregion  ...                                          .gpkg.zip
+            0                 Africa  ...                                               None
+            1             Antarctica  ...  https://download.geofabrik.de/antarctica/antar...
+            2                   Asia  ...                                               None
+            3  Australia and Oceania  ...                                               None
+            4        Central America  ...                                               None
 
-            >>> dwnld_catalogue.columns.to_list()
-            ['subregion',
-             'subregion-url',
-             '.osm.pbf',
-             '.osm.pbf-size',
-             '.gpkg.zip',
-             '.shp.zip',
-             '.osm.bz2']
+            [5 rows x 5 columns]
+
+            >>> download_catalogue.columns.to_list()
+            ['subregion', 'subregion-url', '.osm.pbf', '.osm.pbf-size', '.gpkg.zip']
 
         .. note::
 
@@ -543,13 +541,18 @@ class GeofabrikDownloader(BaseDownloader):
         """
 
         data_name = f'{self.NAME} datasets catalogue'
-
         msg_note = "(This process may take a few minutes)"
 
         catalogue = self.get_prepacked_data(
-            fetch_geofabrik_catalogue, data_name=data_name, update=update,
-            confirmation_required=confirmation_required, verbose=verbose,
-            confirmation_prompt_note=msg_note, action_prompt_note=msg_note, raise_error=raise_error)
+            fetch_geofabrik_catalogue,
+            data_name=data_name,
+            update=update,
+            confirmation_required=confirmation_required,
+            verbose=verbose,
+            confirmation_prompt_note=msg_note,
+            action_prompt_note=msg_note,
+            raise_error=raise_error
+        )
 
         if update:
             self.catalogue = catalogue
