@@ -17,6 +17,7 @@ import shapely.geometry
 from pyhelpers.ops import fake_requests_headers, standardize_column_names, update_dict
 from pyrcs.parser import parse_tr
 
+from pydriosm.downloader._file_formats import GEOFABRIK_FILE_FORMATS
 from pydriosm.utils import first_unique
 
 
@@ -299,6 +300,143 @@ def _parse_geofabrik_subregion_table_tr(tr, url):
     return td_data
 
 
+def fetch_geofabrik_subregion_table(url, return_soup=False):
+    # noinspection unresolved-references,shadowing-names
+    """
+    Fetch download information for all geographic subregions on a Geofabrik web page.
+
+    Parses the HTML content of a Geofabrik regional page to construct a table containing
+    subregion names, page links and direct download links for available OSM data formats.
+
+    :param url: URL of a Geofabrik regional web page.
+    :type url: str
+    :param return_soup: Whether to also return the parsed soup. Defaults to ``False``.
+    :type return_soup: bool
+    :return: Subregion table (and soup if requested), or ``None`` if no table found.
+    :rtype: tuple[pandas.DataFrame | None, bs4.BeautifulSoup] | pandas.DataFrame | None
+
+    .. note::
+
+        The schema is stable: recognised format columns (``.osm.pbf``, ``.gpkg.zip``, ``.shp.zip``)
+        and ``.osm.pbf-size`` are always present, populated with ``None`` where a format is not
+        offered on this page. This keeps the concatenated catalogue consistent when formats are
+        temporarily absent from some pages. A ``<format>-size`` column carries the size text shown
+        alongside that format's link, where present.
+
+    **Examples**::
+
+        >>> from pydriosm.downloader.web_parser import fetch_geofabrik_subregion_table
+
+        >>> # Download information on the homepage
+        >>> url = 'https://download.geofabrik.de/'
+        >>> subregion_table = fetch_geofabrik_subregion_table(url)
+        >>> subregion_table
+                       subregion  ...                                          .gpkg.zip
+        0                 Africa  ...                                                NaN
+        1             Antarctica  ...  https://download.geofabrik.de/antarctica/antar...
+        2                   Asia  ...                                                NaN
+        3  Australia and Oceania  ...                                                NaN
+        4        Central America  ...                                                NaN
+        5                 Europe  ...                                                NaN
+        6          North America  ...                                                NaN
+        7          South America  ...                                                NaN
+
+        [8 rows x 5 columns]
+
+        >>> subregion_table.columns.to_list()
+        ['subregion', 'subregion-url', '.osm.pbf', '.osm.pbf-size', '.gpkg.zip']
+
+        >>> # Download information about 'Great Britain'
+        >>> url = 'https://download.geofabrik.de/europe/united-kingdom.html'
+        >>> subregion_table = fetch_geofabrik_subregion_table(url)
+        >>> subregion_table
+                  subregion  ...                                          .gpkg.zip
+        0           Bermuda  ...  https://download.geofabrik.de/europe/united-ki...
+        1           England  ...  https://download.geofabrik.de/europe/united-ki...
+        2  Falkland Islands  ...  https://download.geofabrik.de/europe/united-ki...
+        3          Scotland  ...  https://download.geofabrik.de/europe/united-ki...
+        4             Wales  ...  https://download.geofabrik.de/europe/united-ki...
+
+        [5 rows x 5 columns]
+
+        >>> # Download information about 'Antarctica'
+        >>> url = 'https://download.geofabrik.de/antarctica.html'
+        >>> subregion_table = fetch_geofabrik_subregion_table(url)
+        >>> subregion_table is None
+        True
+    """
+
+    with requests.get(url, headers=fake_requests_headers()) as response:
+        response.raise_for_status()
+        soup = bs4.BeautifulSoup(response.content, features='html.parser')
+
+    _region_header_re = re.compile('region', re.I)
+    _ext_re = re.compile(r'(\.[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*)$')
+
+    rows = []
+    for table in soup.find_all('table'):
+        if not any(_region_header_re.search(th.get_text()) for th in table.find_all('th')):
+            continue
+        for tr in table.find_all('tr'):
+            cells = tr.find_all('td')
+            if len(cells) < 2:
+                continue
+            row = {'subregion': cells[0].get_text(strip=True), 'subregion-url': None}
+            a0 = cells[0].find('a')
+            if a0 and a0.get('href'):
+                row['subregion-url'] = urllib.parse.urljoin(url, a0['href'])
+
+            last_fmt = None
+            for cell in cells[1:]:
+                text = cell.get_text(strip=True)
+                fmt_here = None
+                for a in cell.find_all('a'):
+                    path = urllib.parse.urlparse(a.get('href', '')).path
+                    m = _ext_re.search(path)
+                    if not m:
+                        continue
+                    fmt = m.group(1).lower()
+                    if fmt in ('.html', '.htm'):
+                        continue
+                    fmt_here = fmt
+                    row[fmt] = urllib.parse.urljoin(url, a['href'])
+                    break
+
+                target = fmt_here or last_fmt
+                if target:
+                    size = re.search(r'\(([^)]+)\)', text)
+                    if size:
+                        row[f'{target}-size'] = size.group(1).strip()
+
+                if fmt_here:
+                    last_fmt = fmt_here
+
+            if row['subregion']:
+                rows.append(row)
+
+    if not rows:
+        return (None, soup) if return_soup else None
+
+    df = pd.DataFrame(rows)
+
+    # Stable schema: pad known formats and '.osm.pbf-size' with None where absent.
+    for fmt in GEOFABRIK_FILE_FORMATS:
+        if fmt not in df.columns:
+            df[fmt] = None
+    if '.osm.pbf-size' not in df.columns:
+        df['.osm.pbf-size'] = None
+
+    # Order: identity, then known formats (+ their sizes when present), then extras.
+    cols = ['subregion', 'subregion-url']
+    for fmt in GEOFABRIK_FILE_FORMATS:
+        cols.append(fmt)
+        if f'{fmt}-size' in df.columns:
+            cols.append(f'{fmt}-size')
+    cols += [c for c in df.columns if c not in cols]
+
+    return (df[cols], soup) if return_soup else df[cols]
+
+
 def _fetch_geofabrik_subregion_table(url, subregion, verbose=False):
     # noinspection shadowing-names
     """
@@ -361,134 +499,6 @@ def _fetch_geofabrik_subregion_table(url, subregion, verbose=False):
             if verbose:
                 print(f"    Warning: '{subregion}' table not found at {url} or {collapsed} (404).")
             return None
-
-
-def fetch_geofabrik_subregion_table(url, return_soup=False):
-    # noinspection unresolved-references,shadowing-names
-    """
-    Fetch download information for all geographic subregions on a Geofabrik web page.
-
-    Parses the HTML content of a Geofabrik regional page to construct a table containing
-    subregion names, page links and direct download links for available OSM data formats.
-
-    :param url: URL of a Geofabrik regional web page.
-    :type url: str
-    :param return_soup: Whether to also return the parsed soup. Defaults to ``False``.
-    :type return_soup: bool
-    :return: Subregion table (and soup if requested), or ``None`` if no table found.
-    :rtype: tuple[pandas.DataFrame | None, bs4.BeautifulSoup] | pandas.DataFrame | None
-
-    .. note::
-
-        Format columns (e.g. ``.osm.pbf``, ``.gpkg.zip``) are derived from the download
-        links actually present on the page. A ``<format>-size`` column carries the size
-        text shown alongside that format's link, where present.
-
-    **Examples**::
-
-        >>> from pydriosm.downloader.web_parser import fetch_geofabrik_subregion_table
-
-        >>> # Download information on the homepage
-        >>> url = 'https://download.geofabrik.de/'
-        >>> subregion_table = fetch_geofabrik_subregion_table(url)
-        >>> subregion_table
-                       subregion  ...                                          .gpkg.zip
-        0                 Africa  ...                                                NaN
-        1             Antarctica  ...  https://download.geofabrik.de/antarctica/antar...
-        2                   Asia  ...                                                NaN
-        3  Australia and Oceania  ...                                                NaN
-        4        Central America  ...                                                NaN
-        5                 Europe  ...                                                NaN
-        6          North America  ...                                                NaN
-        7          South America  ...                                                NaN
-
-        [8 rows x 5 columns]
-
-        >>> subregion_table.columns.to_list()
-        ['subregion', 'subregion-url', '.osm.pbf', '.osm.pbf-size', '.gpkg.zip']
-
-        >>> # Download information about 'Great Britain'
-        >>> url = 'https://download.geofabrik.de/europe/united-kingdom.html'
-        >>> subregion_table = fetch_geofabrik_subregion_table(url)
-        >>> subregion_table
-                  subregion  ...                                          .gpkg.zip
-        0           Bermuda  ...  https://download.geofabrik.de/europe/united-ki...
-        1           England  ...  https://download.geofabrik.de/europe/united-ki...
-        2  Falkland Islands  ...  https://download.geofabrik.de/europe/united-ki...
-        3          Scotland  ...  https://download.geofabrik.de/europe/united-ki...
-        4             Wales  ...  https://download.geofabrik.de/europe/united-ki...
-
-        [5 rows x 5 columns]
-
-        >>> # Download information about 'Antarctica'
-        >>> url = 'https://download.geofabrik.de/antarctica.html'
-        >>> subregion_table = fetch_geofabrik_subregion_table(url)
-        >>> subregion_table is None
-        True
-    """
-
-    with requests.get(url, headers=fake_requests_headers()) as response:
-        response.raise_for_status()
-        soup = bs4.BeautifulSoup(response.content, features='html.parser')
-
-    _region_header_re = re.compile('region', re.I)
-    _ext_re = re.compile(r'(\.[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*)$')
-
-    rows = []
-    formats = []
-    for table in soup.find_all('table'):
-        if not any(_region_header_re.search(th.get_text()) for th in table.find_all('th')):
-            continue
-        for tr in table.find_all('tr'):
-            cells = tr.find_all('td')
-            if len(cells) < 2:
-                continue
-            row = {'subregion': cells[0].get_text(strip=True), 'subregion-url': None}
-            a0 = cells[0].find('a')
-            if a0 and a0.get('href'):
-                row['subregion-url'] = urllib.parse.urljoin(url, a0['href'])
-
-            last_fmt = None
-            for cell in cells[1:]:
-                text = cell.get_text(strip=True)
-                fmt_here = None
-                for a in cell.find_all('a'):
-                    path = urllib.parse.urlparse(a.get('href', '')).path
-                    m = _ext_re.search(path)
-                    if not m:
-                        continue
-                    fmt = m.group(1).lower()
-                    if fmt in ('.html', '.htm'):
-                        continue
-                    fmt_here = fmt
-                    row[fmt] = urllib.parse.urljoin(url, a['href'])
-                    if fmt not in formats:
-                        formats.append(fmt)
-                    break
-
-                target = fmt_here or last_fmt
-                if target:
-                    size = re.search(r'\(([^)]+)\)', text)
-                    if size:
-                        row[f'{target}-size'] = size.group(1).strip()
-
-                if fmt_here:
-                    last_fmt = fmt_here
-
-            if row['subregion']:
-                rows.append(row)
-
-    if not rows:
-        return (None, soup) if return_soup else None
-
-    df = pd.DataFrame(rows)
-    cols = ['subregion', 'subregion-url']
-    for fmt in formats:
-        cols.append(fmt)
-        if f'{fmt}-size' in df.columns:
-            cols.append(f'{fmt}-size')
-    cols += [c for c in df.columns if c not in cols]
-    return (df[cols], soup) if return_soup else df[cols]
 
 
 def fetch_geofabrik_continent_tables():
