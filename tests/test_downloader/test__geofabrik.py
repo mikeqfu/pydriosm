@@ -19,7 +19,7 @@ def gfd():
 
 class TestGeofabrikDownloader:
 
-    SUBREGION_TABLE_COLUMN_NAMES = [
+    SUBREGION_TABLE_COLUMN_NAMES = {
         'subregion',
         'subregion-url',
         '.osm.pbf',
@@ -27,7 +27,7 @@ class TestGeofabrikDownloader:
         '.gpkg.zip',
         '.shp.zip',
         '.osm.bz2',
-    ]
+    }
 
     def test_init(self, gfd):
         assert gfd.NAME == 'Geofabrik'
@@ -136,10 +136,19 @@ class TestGeofabrikDownloader:
     @pytest.mark.parametrize('update', [True, False])
     def test_get_catalogue(self, gfd, update, monkeypatch):
         monkeypatch.setattr('builtins.input', lambda _: "Yes")
-        download_catalog = gfd.get_catalogue(update=update, verbose=True)
-        assert isinstance(download_catalog, pd.DataFrame)
-        assert len(download_catalog) >= 450
-        assert all(x in self.SUBREGION_TABLE_COLUMN_NAMES for x in download_catalog.columns)
+        download_catalogue = gfd.get_catalogue(update=update, verbose=True)
+
+        assert isinstance(download_catalogue, pd.DataFrame)
+        assert len(download_catalogue) >= 500
+
+        # Every column must be a known subregion-table column
+        assert set(download_catalogue.columns) <= self.SUBREGION_TABLE_COLUMN_NAMES
+
+        # Identity columns must always be present
+        assert {'subregion', 'subregion-url'} <= set(download_catalogue.columns)
+
+        # No duplicate (subregion, subregion-url) pairs after deduplication
+        assert not download_catalogue.duplicated(subset=['subregion', 'subregion-url']).any()
 
     @pytest.mark.parametrize('update', [True, False])
     def test_get_valid_subregion_names(self, gfd, update):
