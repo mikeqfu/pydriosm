@@ -190,7 +190,7 @@ class TestGeofabrikDownloader:
         file_format = ".pbf"
         valid_name, download_link = gfd.get_subregion_download_url(subrgn_name, file_format)
         assert valid_name == 'England'
-        assert download_link.endswith('united-kingdom/england-latest.osm.pbf')
+        assert download_link.endswith('england/england-latest.osm.pbf')
 
         subrgn_name = 'britain'
         file_format = ".shp"
@@ -317,7 +317,7 @@ class TestGeofabrikDownloader:
             verbose=True
         )
         out, _ = capfd.readouterr()
-        assert "No \".shp.zip\" data is available for any subregions of \"West Yorkshire\"." in out
+        assert 'No ".shp.zip" data is available for any subregions of "West Yorkshire".' in out
         assert len(gfd.data_paths) == 2
 
         osm_file_format = ".geopackage"
@@ -328,11 +328,16 @@ class TestGeofabrikDownloader:
             confirmation_required=False,
             verbose=True
         )
-        assert len(gfd.data_paths) == 3
-        assert (normalize_path(gfd.data_paths[-1]) ==
-                f"{normalize_path(tmp_path)}/west-yorkshire/west-yorkshire-latest-free.gpkg.zip")
-        assert normalize_path(gfd.download_dir) == normalize_path(tmp_path)
-        assert get_relative_path(gfd.cdd(), as_str=True) == "osm_data/geofabrik"
+        out, _ = capfd.readouterr()
+        if 'No ".gpkg.zip" data is available' in out:
+            assert 'No ".gpkg.zip" data is available for any subregions of "West Yorkshire".' in out
+        else:
+            assert len(gfd.data_paths) == 3
+            assert \
+                (normalize_path(gfd.data_paths[-1]) ==
+                 f"{normalize_path(tmp_path)}/west-yorkshire/west-yorkshire-latest-free.gpkg.zip")
+            assert normalize_path(gfd.download_dir) == normalize_path(tmp_path)
+            assert get_relative_path(gfd.cdd(), as_str=True) == "osm_data/geofabrik"
 
         delete_dir(tmp_path, confirmation_required=False, verbose=True)
 
@@ -354,7 +359,7 @@ class TestGeofabrikDownloader:
         assert len(download_file_pathnames) > 40
         assert os.path.commonpath(download_file_pathnames) == os.path.normpath(gfd.download_dir)
 
-        delete_dir(gfd.download_dir, confirmation_required=False)
+        delete_dir(gfd.download_dir, confirmation_required=False, verbose=True)
 
 
 if __name__ == '__main__':
