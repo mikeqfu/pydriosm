@@ -120,7 +120,10 @@ class TestGeofabrikDownloader:
     @pytest.mark.parametrize('update', [True, False])
     def test_get_continent_tables(self, gfd, update):
         continent_tables = gfd.get_continent_tables(
-            update=update, confirmation_required=False, verbose=True)
+            update=update,
+            confirmation_required=False,
+            verbose=True
+        )
         assert isinstance(continent_tables, dict)
 
         asia_table = continent_tables['Asia']
@@ -129,7 +132,11 @@ class TestGeofabrikDownloader:
     @pytest.mark.parametrize('update', [True, False])
     def test_get_region_subregion_tiers(self, gfd, update):
         rgn_subrgn_tier, no_subrgn_list = gfd.get_region_subregion_tiers(
-            update=update, confirmation_required=False, verbose=True)
+            update=update,
+            confirmation_required=False,
+            verbose=True
+        )
+
         assert isinstance(rgn_subrgn_tier, dict)
         assert isinstance(no_subrgn_list, list)
 
