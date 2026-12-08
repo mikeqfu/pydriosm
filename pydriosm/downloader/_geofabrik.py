@@ -15,6 +15,7 @@ from pyhelpers.ops import confirmed
 from pyhelpers.store import save_data
 
 from pydriosm.downloader._base import BaseDownloader
+from pydriosm.downloader._file_formats import GEOFABRIK_FILE_FORMATS
 from pydriosm.downloader.web_parser import compile_geofabrik_region_subregion_tiers, \
     fetch_geofabrik_catalogue, fetch_geofabrik_continent_tables, fetch_geofabrik_download_index, \
     fetch_geofabrik_subregion_table, fetch_valid_geofabrik_subregion_names, \
@@ -41,10 +42,10 @@ class GeofabrikDownloader(BaseDownloader):
     DOWNLOAD_INDEX_URL: str = urllib.parse.urljoin(URL, 'index-v1.json')
 
     #: Default download directory.
-    DEFAULT_DOWNLOAD_DIR: str = "osm_data/geofabrik"
+    DEFAULT_DOWNLOAD_DIR: str | Path = "osm_data/geofabrik"
 
     #: Valid file formats.
-    FILE_FORMATS: set = {'.osm.pbf', '.gpkg.zip', '.shp.zip', '.osm.bz2'}
+    FILE_FORMATS: set = set(GEOFABRIK_FILE_FORMATS)
 
     # noinspection PyUnresolvedReferences
     def __init__(self, download_dir=None, update=False, **kwargs):
@@ -715,22 +716,36 @@ class GeofabrikDownloader(BaseDownloader):
         **Examples**::
 
             >>> from pydriosm.downloader import GeofabrikDownloader
+
             >>> gfd = GeofabrikDownloader()
+
             >>> subregion_name = 'England'
             >>> osm_file_format = ".pbf"
-            >>> subregion_name_, download_url = gfd.get_subregion_download_url(
-            ...     subregion_name, osm_file_format)
+            >>> subregion_name_, download_url = \
+            ...     gfd.get_subregion_download_url(subregion_name, osm_file_format)
+
             >>> subregion_name_  # The name of the subregion on the free downloader server
             'England'
             >>> download_url  # The URL of the PBF data file
             'https://download.geofabrik.de/europe/united-kingdom/england-latest.osm.pbf'
+
             >>> subregion_name = 'britain'
             >>> osm_file_format = ".geopackage"  # Or, osm_file_format = ".gpkg"
-            >>> subregion_name_, download_url = gfd.get_subregion_download_url(
-            ...     subregion_name, osm_file_format)
+            >>> subregion_name_, download_url = \
+            ...     gfd.get_subregion_download_url(subregion_name, osm_file_format)
+            
             >>> subregion_name_
             'Great Britain'
             >>> download_url is None  # The URL of the shapefile for Great Britain is not available
+            True
+
+            >>> osm_file_format = ".shp"
+            >>> subregion_name_, download_url = \
+            ...     gfd.get_subregion_download_url(subregion_name, osm_file_format)
+
+            >>> subregion_name_
+            'Great Britain'
+            >>> download_url is None
             True
         """
 
@@ -740,16 +755,22 @@ class GeofabrikDownloader(BaseDownloader):
 
         # Validate inputs
         subregion_name_ = self.validate_subregion_name(
-            subregion_name=subregion_name, raise_error=raise_error)
+            subregion_name=subregion_name,
+            raise_error=raise_error
+        )
 
         osm_file_format_ = self.validate_file_format(
-            osm_file_format=osm_file_format, raise_error=raise_error)
+            osm_file_format=osm_file_format,
+            raise_error=raise_error
+        )
 
         # Fetch the download URL
         try:
-            download_url = self.catalogue.set_index("subregion").loc[
-                subregion_name_, osm_file_format_]
+            catalogue = self.catalogue.set_index("subregion")
+            if osm_file_format_ not in catalogue.columns:
+                return subregion_name_, None
 
+            download_url = catalogue.loc[subregion_name_, osm_file_format_]
             return subregion_name_, download_url
 
         except Exception as e:
@@ -776,10 +797,13 @@ class GeofabrikDownloader(BaseDownloader):
         **Examples**::
 
             >>> from pydriosm.downloader import GeofabrikDownloader
+
             >>> gfd = GeofabrikDownloader()
+
             >>> # Default filename of the PBF data of London
             >>> gfd.get_default_filename(subregion_name='london', osm_file_format=".pbf")
             'greater-london-latest.osm.pbf'
+
             >>> # Default filename of the shapefile data of Great Britain
             >>> gfd.get_default_filename(subregion_name='britain', osm_file_format=".gpkg")
             No ".gpkg.zip" data is available to download for "Great Britain".
