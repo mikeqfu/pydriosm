@@ -299,7 +299,46 @@ def _parse_geofabrik_subregion_table_tr(tr, url):
     return td_data
 
 
-def _fetch_geofabrik_subregion_table(subregion, url, verbose=False):
+def _fetch_geofabrik_subregion_table(url, subregion, verbose=False):
+    # noinspection shadowing-names
+    """
+    Fetch the subregion table of a Geofabrik page, tolerating a 404.
+
+    Some Geofabrik pages emit a subregion ``href`` that resolves to a non-existent
+    path because the region is served as a sibling of the parent shown on the page.
+    When the given ``url`` returns 404, this helper collapses the last-but-one path
+    segment once (``.../<parent>/<subregion>/`` -> ``.../<subregion>/``) and retries.
+    If the retry also fails, or the URL has too few path segments to collapse, the
+    subregion is treated as a leaf and ``None`` is returned.
+
+    This function is structural: it does not special-case any region name.
+
+    :param url: URL of the Geofabrik page whose subregion table is to be fetched.
+    :type url: str
+    :param subregion: Name of the subregion, used only in warning messages.
+    :type subregion: str
+    :param verbose: Whether to print a warning when a table cannot be fetched.
+        Defaults to ``False``.
+    :type verbose: bool
+    :return: The subregion table, or ``None`` if it cannot be fetched.
+    :rtype: pandas.DataFrame | None
+
+    **Examples**::
+
+        >>> from pydriosm.downloader.web_parser import _fetch_geofabrik_subregion_table
+
+        >>> url = 'https://download.geofabrik.de/europe/united-kingdom.html'
+        >>> table = _fetch_geofabrik_subregion_table(url, subregion='United Kingdom')
+        >>> table is not None
+        True
+
+        >>> # A URL whose path is mis-nested falls back to the collapsed path
+        >>> url = 'https://download.geofabrik.de/russia/northwestern-fed-district/kaliningrad/'
+        >>> table = _fetch_geofabrik_subregion_table(url, subregion='Kaliningrad')
+        >>> table is None  # if the working page has no subregion table
+        True
+    """
+
     try:
         return fetch_geofabrik_subregion_table(url)
     except requests.HTTPError as e:
@@ -310,7 +349,7 @@ def _fetch_geofabrik_subregion_table(subregion, url, verbose=False):
         segments = [s for s in parsed.path.split('/') if s]
         if len(segments) < 2:
             if verbose:
-                print(f"    Warning: '{subregion}' not found at {url} (404).")
+                print(f"    Warning: '{subregion}' table not found at {url} (404).")
             return None
 
         collapsed_path = '/' + '/'.join(segments[:-2] + [segments[-1]]) + '/'
@@ -320,7 +359,7 @@ def _fetch_geofabrik_subregion_table(subregion, url, verbose=False):
             return fetch_geofabrik_subregion_table(collapsed)
         except requests.HTTPError:
             if verbose:
-                print(f"    Warning: '{subregion}' not found at {url} or {collapsed} (404).")
+                print(f"    Warning: '{subregion}' table not found at {url} or {collapsed} (404).")
             return None
 
 
@@ -606,7 +645,7 @@ def compile_geofabrik_region_subregion_tiers(subregion_tables, verbose=2, indent
             print("  " * (indent_level + 1) + region_name + " ... ")  # Print with indentation
 
         sub_subregion_tables = {
-            subregion: _fetch_geofabrik_subregion_table(subregion, url, verbose=(verbose == 2))
+            subregion: _fetch_geofabrik_subregion_table(url, subregion, verbose=(verbose == 2))
             for subregion, url in
             zip(subregion_table['subregion'], subregion_table['subregion-url'])
         }
@@ -647,30 +686,32 @@ def fetch_geofabrik_catalogue():
     **Examples**::
 
         >>> from pydriosm.downloader.web_parser import fetch_geofabrik_catalogue
+
         >>> geofabrik_catalogue = fetch_geofabrik_catalogue()
+
         >>> type(geofabrik_catalogue)
-        pandas.core.frame.DataFrame
+        pandas.DataFrame
+        >>> geofabrik_catalogue.shape
+        (554, 5)
+
         >>> geofabrik_catalogue.head()
-                       subregion  ... .osm.bz2
-        0                 Africa  ...     None
-        1             Antarctica  ...     None
-        2                   Asia  ...     None
-        3  Australia and Oceania  ...     None
-        4        Central America  ...     None
-        [5 rows x 7 columns]
+                       subregion  ...                                          .gpkg.zip
+        0                 Africa  ...                                               None
+        1             Antarctica  ...  https://download.geofabrik.de/antarctica/antar...
+        2                   Asia  ...                                               None
+        3  Australia and Oceania  ...                                               None
+        4        Central America  ...                                               None
+
+        [5 rows x 5 columns]
+
         >>> geofabrik_catalogue.columns.to_list()
-        ['subregion',
-         'subregion-url',
-         '.osm.pbf',
-         '.osm.pbf-size',
-         '.gpkg.zip',
-         '.shp.zip',
-         '.osm.bz2']
+        ['subregion', 'subregion-url', '.osm.pbf', '.osm.pbf-size', '.gpkg.zip']
 
     .. seealso::
 
         - Examples for the method
-          :meth:`~pydriosm.downloader.GeofabrikDownloader.get_catalogue`.
+          :meth:`GeofabrikDownloader.get_catalogue()
+          <pydriosm.downloader.GeofabrikDownloader.get_catalogue>`.
     """
 
     url = 'https://download.geofabrik.de/'
@@ -680,11 +721,15 @@ def fetch_geofabrik_catalogue():
     # Fetch subregion tables concurrently
     subregion_urls = [
         urllib.parse.urljoin(url, td.a.get('href'))
-        for td in soup.find_all(name='td', attrs={'class': 'subregion'})]
+        for td in soup.find_all('td', attrs={'class': 'subregion'})
+    ]
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
         subregion_tables = list(filter(
-            lambda x: x is not None, executor.map(fetch_geofabrik_subregion_table, subregion_urls)))
+            lambda x: x is not None,
+            executor.map(
+                lambda u: _fetch_geofabrik_subregion_table(u, subregion=u),
+                subregion_urls)))
 
     # Recursive processing of subregions
     all_tables = [home_table] + subregion_tables
@@ -693,32 +738,41 @@ def fetch_geofabrik_catalogue():
     while subregion_tables:
         new_subregion_tables = []
 
+        next_items = [
+            (u, name)
+            for tbl in subregion_tables
+            for u, name in zip(tbl['subregion-url'], tbl['subregion'])
+            if u not in processed_urls
+        ]
+
         with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
             results = list(executor.map(
-                fetch_geofabrik_subregion_table,
-                [url for tbl in subregion_tables for url in tbl['subregion-url']]))
+                lambda item: _fetch_geofabrik_subregion_table(item[0], subregion=item[1]),
+                next_items))
 
-        for result in results:
+        for (u, _), result in zip(next_items, results):
             if result is not None:
-                new_urls = set(result['subregion-url']) - processed_urls
-                processed_urls.update(new_urls)
+                processed_urls.add(u)
                 new_subregion_tables.append(result)
 
         subregion_tables = new_subregion_tables
         all_tables.extend(new_subregion_tables)
 
     # Compile final catalogue
-    catalogue = pd.concat(objs=all_tables, axis=0, ignore_index=True).drop_duplicates(
-        ignore_index=True)
+    catalogue = (
+        pd.concat(all_tables, axis=0, ignore_index=True)
+        .drop_duplicates(ignore_index=True)
+    )
 
     # Handle duplicate subregion names
     duplicates = {
         i: x for i, x in enumerate(catalogue['subregion'])
-        if catalogue['subregion'].tolist().count(x) > 1}
+        if catalogue['subregion'].tolist().count(x) > 1
+    }
 
     for i in duplicates:
         url_ = catalogue.loc[i, 'subregion-url']
-        if 'us/' in url_ or 'north-america' in url_:
+        if url_ and ('us/' in url_ or 'north-america' in url_):
             catalogue.loc[i, 'subregion'] += ' (US)'
 
     return catalogue.replace({np.nan: None})
