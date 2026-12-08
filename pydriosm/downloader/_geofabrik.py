@@ -448,7 +448,7 @@ class GeofabrikDownloader(BaseDownloader):
             >>> type(having_no_subregions)
             list
             >>> len(having_no_subregions)
-            513
+            517
 
             >>> # Example: five regions that have no subregions
             >>> having_no_subregions[0:5]
