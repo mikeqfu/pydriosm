@@ -299,6 +299,31 @@ def _parse_geofabrik_subregion_table_tr(tr, url):
     return td_data
 
 
+def _fetch_geofabrik_subregion_table(subregion, url, verbose=False):
+    try:
+        return fetch_geofabrik_subregion_table(url)
+    except requests.HTTPError as e:
+        if e.response is None or e.response.status_code != 404:
+            raise
+
+        parsed = urllib.parse.urlparse(url)
+        segments = [s for s in parsed.path.split('/') if s]
+        if len(segments) < 2:
+            if verbose:
+                print(f"    Warning: '{subregion}' not found at {url} (404).")
+            return None
+
+        collapsed_path = '/' + '/'.join(segments[:-2] + [segments[-1]]) + '/'
+        collapsed = urllib.parse.urlunparse(parsed._replace(path=collapsed_path))
+
+        try:
+            return fetch_geofabrik_subregion_table(collapsed)
+        except requests.HTTPError:
+            if verbose:
+                print(f"    Warning: '{subregion}' not found at {url} or {collapsed} (404).")
+            return None
+
+
 def fetch_geofabrik_subregion_table(url, return_soup=False):
     # noinspection unresolved-references,shadowing-names
     """
@@ -528,9 +553,13 @@ def compile_geofabrik_region_subregion_tiers(subregion_tables, verbose=2, indent
 
     **Examples**::
 
-        >>> from pydriosm.downloader.web_parser import compile_geofabrik_region_subregion_tiers
-        >>> from pydriosm.downloader.web_parser import fetch_geofabrik_continent_tables
+        >>> from pydriosm.downloader.web_parser import (
+        ...     compile_geofabrik_region_subregion_tiers,
+        ...     fetch_geofabrik_continent_tables,
+        ... )
+
         >>> continent_tables = fetch_geofabrik_continent_tables()
+
         >>> region_subregion_tier, having_no_subregions = \
         ...     compile_geofabrik_region_subregion_tiers(continent_tables, verbose=2)
 
@@ -550,10 +579,13 @@ def compile_geofabrik_region_subregion_tiers(subregion_tables, verbose=2, indent
 
     # Identify regions that have subregions
     having_subregions = {
-        region: table for region, table in subregion_tables.items() if table is not None
+        region: table
+        for region, table in subregion_tables.items()
+        if table is not None
     }
     having_no_subregions = [
-        region for region in subregion_tables if region not in having_subregions
+        region for region in subregion_tables
+        if region not in having_subregions
     ]
 
     # Ensure all regions are included, even those without subregions
@@ -574,13 +606,16 @@ def compile_geofabrik_region_subregion_tiers(subregion_tables, verbose=2, indent
             print("  " * (indent_level + 1) + region_name + " ... ")  # Print with indentation
 
         sub_subregion_tables = {
-            subregion:
-                fetch_geofabrik_subregion_table(url) for subregion, url in
+            subregion: _fetch_geofabrik_subregion_table(subregion, url, verbose=(verbose == 2))
+            for subregion, url in
             zip(subregion_table['subregion'], subregion_table['subregion-url'])
         }
 
         sub_tiers, no_subregions = compile_geofabrik_region_subregion_tiers(
-            sub_subregion_tables, verbose=verbose, indent_level=indent_level + 1, is_root=False
+            sub_subregion_tables,
+            verbose=verbose,
+            indent_level=indent_level + 1,
+            is_root=False
         )
 
         having_no_subregions.extend(no_subregions)
